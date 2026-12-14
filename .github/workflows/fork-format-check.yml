@@ -41,6 +41,8 @@ jobs:
             head_black=ok; head_isort=ok; base_black=n/a; base_isort=n/a
             black --check -q "$f" || head_black=FAIL
             isort --check-only -q "$f" || head_isort=FAIL
+            if [ "$head_black" = FAIL ]; then black --diff -q "$f" || true; fi
+            if [ "$head_isort" = FAIL ]; then isort --diff -q "$f" || true; fi
             if git cat-file -e "$base:$f" 2>/dev/null; then
               cp "$f" /tmp/head-copy.py
               git show "$base:$f" > "$f"
