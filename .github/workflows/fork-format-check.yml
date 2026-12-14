@@ -1,0 +1,56 @@
+name: fork format check
+# Lives only on the fork branch ci/format-check. Checks the files each proposed branch changes
+# with the project's locked black and isort, and compares with the same files on main.
+on:
+  push:
+    branches: [ci/format-check]
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch:
+          - test/agent-registry-dead-tests
+          - test/remove-dead-integration-modules
+          - refactor/preprocessing-dead-code
+          - refactor/identical-branches
+          - refactor/utils-unreachable-code
+          - fix/cox-export-test-set-section
+          - fix/quantification-without-metadata
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install black==26.10.1 isort==9.0.2
+      - name: black and isort on changed files, head against base
+        run: |
+          set -u
+          git fetch -q origin main
+          base=$(git merge-base origin/main HEAD)
+          files=$(git diff --name-only --diff-filter=AM "$base" HEAD -- '*.py')
+          echo "changed python files:"; echo "$files"
+          status=0
+          for f in $files; do
+            head_black=ok; head_isort=ok; base_black=n/a; base_isort=n/a
+            black --check -q "$f" || head_black=FAIL
+            isort --check-only -q "$f" || head_isort=FAIL
+            if git cat-file -e "$base:$f" 2>/dev/null; then
+              cp "$f" /tmp/head-copy.py
+              git show "$base:$f" > "$f"
+              base_black=ok; base_isort=ok
+              black --check -q "$f" || base_black=FAIL
+              isort --check-only -q "$f" || base_isort=FAIL
+              cp /tmp/head-copy.py "$f"
+            fi
+            echo "RESULT $f | black head=$head_black base=$base_black | isort head=$head_isort base=$base_isort"
+            if [ "$head_black" = FAIL ] && [ "$base_black" != FAIL ]; then status=1; fi
+            if [ "$head_isort" = FAIL ] && [ "$base_isort" != FAIL ]; then status=1; fi
+          done
+          exit $status
